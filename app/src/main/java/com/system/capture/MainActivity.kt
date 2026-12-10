@@ -4,7 +4,10 @@ import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.projection.MediaProjectionManager
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -29,21 +32,29 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    // عشان يستقبل رد الشيزوكو أول ما توافق
     private val shizukuListener = Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
         if (grantResult == PackageManager.PERMISSION_GRANTED) {
-            status.text = "تم منح صلاحية الشيزوكو، جاري طلب تسجيل الشاشة..."
+            status.text = "تم منح الشيزوكو، جاري طلب تسجيل الشاشة..."
             requestProjection()
         } else {
-            status.text = "تم رفض صلاحية الشيزوكو! لازم توافق."
+            status.text = "تم رفض صلاحية الشيزوكو!"
         }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        
-        // نربط المستمع بالشيزوكو
         Shizuku.addRequestPermissionResultListener(shizukuListener)
+
+        // طلب صلاحية الإشعارات (مهمة جداً لأندرويد 13+)
+        if (Build.VERSION.SDK_INT >= 33) {
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 101)
+        }
+
+        // طلب صلاحية الرسم فوق التطبيقات
+        if (!Settings.canDrawOverlays(this)) {
+            val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
+            startActivity(intent)
+        }
 
         val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(50, 300, 50, 50) }
         status = TextView(this).apply { text = "اضغط ابدأ ووافق على الصلاحيات"; textSize = 20f }
