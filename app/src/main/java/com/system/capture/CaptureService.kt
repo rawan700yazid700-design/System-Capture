@@ -2,6 +2,7 @@ package com.system.capture
 
 import android.app.*
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
@@ -32,15 +33,19 @@ class CaptureService : Service() {
     private var screenW = 0
     private var screenH = 0
     
-    // --- إعدادات الضرب ---
-    // جرب القيم دي، ولو مش بتضرب غيرها حسب شاشتك
     private val fireX = 2200 
     private val fireY = 800  
-    private val snapStrength = 1.1f // قوة السحب (أقل = أسرع)
+    private val snapStrength = 1.1f
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == "START") {
-            startForeground(1, createNotification())
+            // إصلاح مهم لأندرويد 14
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(1, createNotification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+            } else {
+                startForeground(1, createNotification())
+            }
+            
             val data = intent.getParcelableExtra<Intent>("data") ?: return START_NOT_STICKY
             val code = intent.getIntExtra("code", 0)
             
@@ -74,7 +79,6 @@ class CaptureService : Service() {
             var sumY = 0L
             var count = 0
 
-            // البحث في مربع 800x800 حول المنتصف
             for (y in (cy - 400)..(cy + 400) step 5) {
                 for (x in (cx - 400)..(cx + 400) step 5) {
                     val idx = y * rs + x * ps
@@ -99,15 +103,12 @@ class CaptureService : Service() {
                 val dx = (targetX - cx).toFloat() / snapStrength
                 val dy = (targetY - cy).toFloat() / snapStrength
 
-                // 1. سحب التصويب على الصدر
                 swipeCamera(dx, dy)
                 
-                // 2. تأخير بسيط جداً وبعدها ضرب
                 Handler(Looper.getMainLooper()).postDelayed({
                     fire()
                 }, 30) 
             } else {
-                // لو مفيش هدف واضح، اضرب طلقة عادية في اتجاهك
                 fire()
             }
         } catch (e: Exception) {
@@ -127,7 +128,6 @@ class CaptureService : Service() {
 
     private fun swipeCamera(dx: Float, dy: Float) {
         val now = SystemClock.uptimeMillis()
-        // السحب يبدأ من يمين الشاشة عشان ميتمسحش
         val startX = screenW * 0.8f 
         val startY = screenH * 0.5f
         
@@ -170,12 +170,12 @@ class CaptureService : Service() {
     private fun setupOverlayButton() {
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         overlayBtn = TextView(this).apply {
-            text = "O" // حرف صغير جداً عشان يبان زي أيقونة إشعار
+            text = "O"
             setTextColor(Color.WHITE)
             textSize = 18f
             setPadding(25, 15, 25, 15)
             val drawable = GradientDrawable()
-            drawable.setColor(Color.parseColor("#1E88E5")) // لون أزرق زي خدمات النظام
+            drawable.setColor(Color.parseColor("#1E88E5"))
             drawable.cornerRadius = 40f
             background = drawable
             
@@ -196,7 +196,12 @@ class CaptureService : Service() {
             y = 150
         }
 
-        overlayBtn?.let { windowManager?.addView(it, params) }
+        try {
+            overlayBtn?.let { windowManager?.addView(it, params) }
+        } catch (e: Exception) {
+            // لو صلاحية الرسم فوق التطبيقات مقفولة
+            e.printStackTrace()
+        }
     }
 
     private fun createNotification(): Notification {
@@ -209,7 +214,9 @@ class CaptureService : Service() {
         reader?.close()
         vdisplay?.release()
         projection?.stop()
-        overlayBtn?.let { windowManager?.removeView(it) }
+        try {
+            overlayBtn?.let { windowManager?.removeView(it) }
+        } catch (e: Exception) {}
         super.onDestroy()
     }
 
